@@ -1,0 +1,157 @@
+#!/bin/sh
+# KHr
+#
+# Prints the current latitude and longitude, estimated from the mobile cell
+# the modem is attached to plus the Wi-Fi access points visible to the router.
+# The data is sent to a geolocation web service that implements the
+# Ichnaea / Google Geolocation API request format.
+#
+# The Quectel EP06 has no GNSS receiver, and for neighbour LTE cells it only
+# reports the physical cell id, which the cell databases cannot look up. The
+# cell part is therefore the serving cell only (accuracy: hundreds of meters
+# to a few km). Nearby Wi-Fi access points usually bring the accuracy down
+# to tens of meters.
+#
+# This script has been implemented for the GL.iNet GL-X750 series router
+# with firmware 4.x.
+#
+# BusyBox /bin/sh (ash) compatible.
+#
+# This script is located under /usr/bin/geolocate_khr
+#
+# Usage: geolocate_khr [-c] [-j] [-v]
+#   -c  cell only, do not scan for Wi-Fi access points
+#   -j  print the raw JSON response of the service
+#   -v  print the request sent to the service on stderr
+#
+# Output: <latitude> <longitude> <accuracy in meters>
+#
+# Service: BeaconDB (free, no key). For the Google Geolocation API set
+#   URL="https://www.googleapis.com/geolocation/v1/geolocate?key=<API key>"
+
+
+URL="https://api.beacondb.net/v1/geolocate"
+USER_AGENT="gl-inet-geolocate/1.0"
+
+# Wi-Fi interfaces used for scanning
+WIFI_IFACES="wlan0 wlan1"
+
+# SSIDs to ignore (extended regex): access points that move with the router
+# would drag the position estimate along.
+WIFI_EXCLUDE='^(caravan.*|venus-.*)$'
+
+CELL_ONLY=0
+RAW=0
+VERBOSE=0
+
+while getopts "cjv" opt; do
+  case "$opt" in
+    c) CELL_ONLY=1 ;;
+    j) RAW=1 ;;
+    v) VERBOSE=1 ;;
+    *) echo "Usage: $0 [-c] [-j] [-v]" >&2; exit 2 ;;
+  esac
+done
+
+err() {
+  echo "geolocate_khr: $1" >&2
+}
+
+# Serving cell as a JSON object, or nothing
+cell_json() {
+  local bus=$(cat /proc/gl-hw-info/build-in-modem 2>/dev/null)
+  local line
+
+  if [ -n "$bus" ]; then
+    line=$(gl_modem -B "$bus" AT 'AT+QENG="servingcell"' 2>/dev/null | grep '+QENG:')
+  else
+    line=$(gl_modem AT 'AT+QENG="servingcell"' 2>/dev/null | grep '+QENG:')
+  fi
+  [ -n "$line" ] || return 0
+
+  # +QENG: "servingcell",<state>,"LTE",<is_tdd>,<mcc>,<mnc>,<cellid>,<pcid>,
+  #        <earfcn>,<band>,<ul_bw>,<dl_bw>,<tac>,<rsrp>,<rsrq>,<rssi>,<sinr>,...
+  # +QENG: "servingcell",<state>,"GSM",<mcc>,<mnc>,<lac>,<cellid>,<bsic>,
+  #        <arfcn>,<band>,<rxlev>,...
+  # Cell ids, TAC and LAC are hexadecimal.
+  echo "${line#*: }" | tr -d '"' | awk -F, '
+    function hex(s) { return sprintf("%d", "0x" s) }
+    $3 == "LTE" && $7 != "" && $7 != "-" {
+      printf "{\"radioType\":\"lte\",\"mobileCountryCode\":%d,\"mobileNetworkCode\":%d,", $5, $6
+      printf "\"locationAreaCode\":%s,\"cellId\":%s,\"signalStrength\":%d}", hex($13), hex($7), $14
+    }
+    $3 == "GSM" && $7 != "" && $7 != "-" {
+      printf "{\"radioType\":\"gsm\",\"mobileCountryCode\":%d,\"mobileNetworkCode\":%d,", $4, $5
+      printf "\"locationAreaCode\":%s,\"cellId\":%s}", hex($6), hex($7)
+    }'
+}
+
+# Visible Wi-Fi access points as comma separated JSON objects, or nothing
+wifi_json() {
+  local iface
+  for iface in $WIFI_IFACES; do
+    iwinfo "$iface" scan 2>/dev/null
+  done | awk -v exclude="$WIFI_EXCLUDE" '
+    function flush() {
+      # Skip hidden networks and networks that opted out with _nomap
+      if (mac != "" && ssid != "" && ssid !~ /_nomap$/ && ssid !~ exclude && !(mac in seen)) {
+        seen[mac] = 1
+        printf "%s{\"macAddress\":\"%s\",\"signalStrength\":%d,\"channel\":%d}", sep, mac, sig, chan
+        sep = ","
+      }
+      mac = ""; ssid = ""; sig = 0; chan = 0
+    }
+    /^Cell [0-9]+ - Address:/ { flush(); mac = tolower($NF) }
+    /ESSID:/ {
+      ssid = $0
+      sub(/.*ESSID: */, "", ssid)
+      if (ssid == "unknown") ssid = ""
+      gsub(/^"|"$/, "", ssid)
+    }
+    /Mode:.*Channel:/ { chan = $NF }
+    /Signal:/ { sig = $2 }
+    END { flush() }'
+}
+
+cell=$(cell_json)
+wifi=""
+[ "$CELL_ONLY" -eq 1 ] || wifi=$(wifi_json)
+
+if [ -z "$cell" ] && [ -z "$wifi" ]; then
+  err "no serving cell and no Wi-Fi access points found"
+  exit 1
+fi
+
+request="{\"considerIp\":false"
+[ -n "$cell" ] && request="$request,\"cellTowers\":[$cell]"
+[ -n "$wifi" ] && request="$request,\"wifiAccessPoints\":[$wifi]"
+request="$request}"
+
+[ "$VERBOSE" -eq 1 ] && echo "$request" >&2
+
+response=$(curl -s -m 20 -A "$USER_AGENT" -H "Content-Type: application/json" \
+  -d "$request" "$URL")
+rv=$?
+
+if [ "$rv" -ne 0 ] || [ -z "$response" ]; then
+  err "request to $URL failed (curl exit code $rv)"
+  exit 1
+fi
+
+if [ "$RAW" -eq 1 ]; then
+  echo "$response"
+  exit 0
+fi
+
+lat=$(echo "$response" | jsonfilter -e '@.location.lat' 2>/dev/null)
+lng=$(echo "$response" | jsonfilter -e '@.location.lng' 2>/dev/null)
+acc=$(echo "$response" | jsonfilter -e '@.accuracy' 2>/dev/null)
+
+if [ -z "$lat" ] || [ -z "$lng" ]; then
+  msg=$(echo "$response" | jsonfilter -e '@.error.message' 2>/dev/null)
+  err "no position: ${msg:-$response}"
+  exit 1
+fi
+
+echo "$lat $lng $acc"
+exit 0

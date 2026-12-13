@@ -27,7 +27,7 @@
 #   BASE="https://openapi.tuyaeu.com"     # optional, data center endpoint
 #
 # Run this script from cron:
-# echo '15 * * * * /usr/bin/tuya_location_khr > /dev/null' >> /etc/crontabs/root
+# echo '15,45 * * * * /usr/bin/tuya_location_khr > /dev/null' >> /etc/crontabs/root
 
 
 CONF="/etc/tuya_khr.conf"

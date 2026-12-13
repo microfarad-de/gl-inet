@@ -19,12 +19,15 @@
 #
 # This script is located under /usr/bin/geolocate_khr
 #
-# Usage: geolocate_khr [-c] [-j] [-v]
+# Usage: geolocate_khr [-a] [-c] [-j] [-v]
+#   -a  also print the street address of the position (second line), looked
+#       up on OpenStreetMap Nominatim (max. 1 request/s; ignored with -j)
 #   -c  cell only, do not scan for Wi-Fi access points
 #   -j  print the raw JSON response of the service
 #   -v  print the request sent to the service on stderr
 #
 # Output: <latitude> <longitude> <accuracy in meters>
+#         [<address>]  (with -a)
 #
 # Service: BeaconDB (free, no key). For the Google Geolocation API set
 #   URL="https://www.googleapis.com/geolocation/v1/geolocate?key=<API key>"
@@ -32,6 +35,9 @@
 
 URL="https://api.beacondb.net/v1/geolocate"
 USER_AGENT="gl-inet-geolocate/1.0"
+
+# Reverse geocoding service for -a
+ADDRESS_URL="https://nominatim.openstreetmap.org/reverse"
 
 # Wi-Fi interfaces used for scanning
 WIFI_IFACES="wlan0 wlan1"
@@ -41,15 +47,17 @@ WIFI_IFACES="wlan0 wlan1"
 WIFI_EXCLUDE='^(caravan.*|venus-.*)$'
 
 CELL_ONLY=0
+ADDRESS=0
 RAW=0
 VERBOSE=0
 
-while getopts "cjv" opt; do
+while getopts "acjv" opt; do
   case "$opt" in
     c) CELL_ONLY=1 ;;
+    a) ADDRESS=1 ;;
     j) RAW=1 ;;
     v) VERBOSE=1 ;;
-    *) echo "Usage: $0 [-c] [-j] [-v]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [-a] [-c] [-j] [-v]" >&2; exit 2 ;;
   esac
 done
 
@@ -154,4 +162,16 @@ if [ -z "$lat" ] || [ -z "$lng" ]; then
 fi
 
 echo "$lat $lng $acc"
+
+if [ "$ADDRESS" -eq 1 ]; then
+  address=$(curl -s -m 20 -A "$USER_AGENT" \
+    "$ADDRESS_URL?format=jsonv2&zoom=18&lat=$lat&lon=$lng" |
+    jsonfilter -e '@.display_name' 2>/dev/null)
+  if [ -z "$address" ]; then
+    err "no address found for $lat $lng"
+    exit 1
+  fi
+  echo "$address"
+fi
+
 exit 0

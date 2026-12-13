@@ -14,5 +14,7 @@ The following scripts are available:
 
 * [`geolocate_khr`](https://github.com/microfarad-de/gl-inet/blob/main/geolocate_khr): Prints the current latitude, longitude and accuracy (m), estimated from the modem's serving cell and the visible Wi-Fi access points using the [BeaconDB](https://beacondb.net) geolocation service. With `-a` it also prints the street address (OpenStreetMap Nominatim). Works with the Quectel EP06, which has no GNSS receiver.
 
+* [`tuya_location_khr`](https://github.com/microfarad-de/gl-inet/blob/main/tuya_location_khr): Updates the location of a Tuya smart home (weather in the Tuya / Smart Life app) with the position from `geolocate_khr`, when it moved by more than 1 km. Credentials go in `/etc/tuya_khr.conf`.
+
 * [`system_watchdog_khr`](https://github.com/microfarad-de/gl-inet/blob/main/system_watchdog_khr): Monitors the internet connection by periodically pinging the DNS server. A modem hard reset is performed upon repeated connectivity loss. If the connectivity loss persits following a modem reset, the script performs a modem reboot.
 

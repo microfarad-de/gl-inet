@@ -48,7 +48,7 @@ deployed and scheduled) are in the `gl-inet` skill; load it for router work.
    (block "KHr custom scripts") and check `sysupgrade -l`, otherwise a firmware upgrade
    deletes it.
 5. Cron: add the line to `/etc/crontabs/root`, then `/etc/init.d/cron restart`. Keep
-   jobs on different minutes (watchdog :05/:35, Tuya :15/:45).
+   jobs on different minutes (watchdog :05/:35, location :15/:45).
 
 ## When changing a script
 

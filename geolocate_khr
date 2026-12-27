@@ -19,15 +19,25 @@
 #
 # This script is located under /usr/bin/geolocate_khr
 #
-# Usage: geolocate_khr [-a] [-c] [-j] [-v]
+# Usage: geolocate_khr [-a] [-c] [-j] [-v] [-o <file>]
 #   -a  also print the street address of the position (second line), looked
 #       up on OpenStreetMap Nominatim (max. 1 request/s; ignored with -j)
 #   -c  cell only, do not scan for Wi-Fi access points
 #   -j  print the raw JSON response of the service
 #   -v  print the request sent to the service on stderr
+#   -o  also save the position to a file (without the address; ignored with
+#       -j). Upon failure the file is left unchanged and the error is written
+#       to the system log (logread).
 #
 # Output: <latitude> <longitude> <accuracy in meters>
 #         [<address>]  (with -a)
+#
+# To provide the position to other devices (e.g. tuya-daemon, see
+# https://github.com/microfarad-de/nastia-server), run this script from cron:
+# echo '15,45 * * * * /usr/bin/geolocate_khr -o /tmp/location > /dev/null 2>&1' >> /etc/crontabs/root
+# and allow a device to read only this file by adding its public key to
+# /etc/dropbear/authorized_keys:
+#   command="cat /tmp/location",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-rsa <key>
 #
 # Service: BeaconDB (free, no key). For the Google Geolocation API set
 #   URL="https://www.googleapis.com/geolocation/v1/geolocate?key=<API key>"
@@ -50,19 +60,22 @@ CELL_ONLY=0
 ADDRESS=0
 RAW=0
 VERBOSE=0
+OUTPUT=""
 
-while getopts "acjv" opt; do
+while getopts "acjvo:" opt; do
   case "$opt" in
     c) CELL_ONLY=1 ;;
     a) ADDRESS=1 ;;
     j) RAW=1 ;;
     v) VERBOSE=1 ;;
-    *) echo "Usage: $0 [-a] [-c] [-j] [-v]" >&2; exit 2 ;;
+    o) OUTPUT=$OPTARG ;;
+    *) echo "Usage: $0 [-a] [-c] [-j] [-v] [-o <file>]" >&2; exit 2 ;;
   esac
 done
 
 err() {
   echo "geolocate_khr: $1" >&2
+  [ -z "$OUTPUT" ] || logger -t "geolocate_khr" "[ERROR] $1"
 }
 
 # Serving cell as a JSON object, or nothing
@@ -162,6 +175,14 @@ if [ -z "$lat" ] || [ -z "$lng" ]; then
 fi
 
 echo "$lat $lng $acc"
+
+# Replace the file in one step, it might be read at the same time
+if [ -n "$OUTPUT" ]; then
+  if ! { echo "$lat $lng $acc" > "$OUTPUT.tmp" && mv "$OUTPUT.tmp" "$OUTPUT"; }; then
+    err "failed to write $OUTPUT"
+    exit 1
+  fi
+fi
 
 if [ "$ADDRESS" -eq 1 ]; then
   address=$(curl -s -m 20 -A "$USER_AGENT" \

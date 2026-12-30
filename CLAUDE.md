@@ -42,8 +42,8 @@ deployed and scheduled) are in the `gl-inet` skill; load it for router work.
 
 ## Test and deploy
 
-1. `sh -n <script>` locally, then `test/run` (about 10 s, on Linux with `busybox` and
-   `bwrap`). Extend the tests when changing a tested script.
+1. `sh -n <script>` locally, then `test/run` (a few seconds, on Linux, see
+   `test/README.md`). Extend the tests when changing a tested script.
 2. Copy to the router's `/tmp` and run it there first:
    `ssh caravan 'cat > /tmp/<script> && chmod +x /tmp/<script>' < <script>`.
 3. Install: `ssh caravan 'cat > /usr/bin/<script> && chmod +x /usr/bin/<script>' < <script>`,

@@ -5,10 +5,10 @@ Tests for `system_watchdog_khr` and `geolocate_khr`. They run on a Linux compute
 ```bash
 test/run                  # All tests
 test/run -v               # Print the name of each test
-test/run -k Geolocate     # Only one script: Geolocate or SystemWatchdog
+test/run -k geolocate     # Only one script: geolocate or watchdog
 ```
 
-This takes about 10 seconds and requires `python3`, `busybox` and `bwrap` (Debian package `bubblewrap`).
+The first call installs the Python packages listed in `requirements.txt` in a virtual environment, located in `~/.cache/gl-inet-test`. This requires an internet connection. The Debian packages `python3-venv`, `busybox` and `bubblewrap` have to be installed separately. All options are passed to `pytest`.
 
 ## How it works
 

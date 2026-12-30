@@ -3,18 +3,39 @@
 #
 # Runs all regression tests, see README.md
 #
-# Usage: test/run [-v] [-k <name>]
-#   -v  print the name of each test
-#   -k  only run the tests whose name contains this text, e.g. -k Geolocate
+# Usage: test/run [<pytest options>]
+#   -k <name>  only run the tests whose name or file contains this text, e.g. -k geolocate
+#   -v         print the name of each test
+#   -x         stop upon the first failure
 #
 # Exit code: 0 if all tests have passed
 
-for tool in python3 busybox bwrap; do
-  if ! command -v "$tool" >/dev/null; then
-    echo "$tool not found. On Debian: apt install python3 busybox bubblewrap" >&2
-    exit 1
-  fi
-done
+cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
 
-# -B: don't create any files in the repository
-exec python3 -B -m unittest discover -s "$(dirname "$(readlink -f "$0")")" "$@"
+# Virtual environment, located outside of the repository, as it must not be synchronized with other computers
+VENV="${XDG_CACHE_HOME:-$HOME/.cache}/gl-inet-test"
+
+# Install the Python packages upon the first call and whenever the list has changed
+if [ ! -f "$VENV/installed" ] || [ test/requirements.txt -nt "$VENV/installed" ]; then
+  echo "Installing the Python packages for the tests in $VENV"
+  python3 -m venv "$VENV" &&
+    "$VENV/bin/pip" install -q -r test/requirements.txt &&
+    touch "$VENV/installed" || {
+      echo "Failed. On Debian, this requires: sudo apt install python3-venv" >&2
+      exit 1
+    }
+fi
+
+# These can't be installed within the virtual environment
+missing=""
+command -v bwrap >/dev/null || missing="$missing bubblewrap"
+command -v busybox >/dev/null || missing="$missing busybox"
+if [ -n "$missing" ]; then
+  echo "The tests require: sudo apt install$missing" >&2
+  exit 1
+fi
+
+# Don't create any files in the repository, also applies to the parallel processes
+export PYTHONDONTWRITEBYTECODE=1
+
+exec "$VENV/bin/python" -m pytest -q -p no:cacheprovider -n 4 test "$@"

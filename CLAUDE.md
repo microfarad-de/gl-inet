@@ -12,6 +12,8 @@ deployed and scheduled) are in the `gl-inet` skill; load it for router work.
   `modem_reset`.
 - `README.md`: one bullet per script with a short description and GitHub link.
 - `doc/`: reference material (Quectel EP06 AT command manual).
+- `test/`: regression tests for `system_watchdog_khr` and `geolocate_khr` with a
+  simulated router, see `test/README.md`. Only invented cells, networks and positions.
 
 ## Conventions
 
@@ -38,7 +40,8 @@ deployed and scheduled) are in the `gl-inet` skill; load it for router work.
 
 ## Test and deploy
 
-1. `sh -n <script>` locally.
+1. `sh -n <script>` locally, then `python3 -m unittest discover -s test` (about 20 s, on Linux
+   with `busybox` and `bwrap`). Extend the tests when changing a tested script.
 2. Copy to the router's `/tmp` and run it there first:
    `ssh caravan 'cat > /tmp/<script> && chmod +x /tmp/<script>' < <script>`.
 3. Install: `ssh caravan 'cat > /usr/bin/<script> && chmod +x /usr/bin/<script>' < <script>`,

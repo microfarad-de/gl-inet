@@ -1,0 +1,74 @@
+#!/usr/bin/python3
+"""Simulated commands of the router, called via links named after the command.
+
+Behaves as described in /sim/scenario.json and records each call in /sim/calls.json."""
+import json
+import os
+import re
+import sys
+
+SIM = '/sim'
+POWER = '/sys/class/gpio/pci_power/value'
+
+name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+with open(f'{SIM}/scenario.json') as f:
+    scenario = json.load(f)
+
+
+def option(letter):
+    return args[args.index(letter) + 1] if letter in args else None
+
+
+def record(**details):
+    with open(f'{SIM}/calls.json', 'a') as f:
+        f.write(json.dumps({'name': name, 'args': args, **details}) + '\n')
+
+
+def output(text, status=0):
+    sys.stdout.write(text)
+    sys.exit(status)
+
+
+def ping():
+    record()
+    sys.exit(0 if args[-1] in scenario['reachable'] else 1)
+
+
+def sleep():
+    """Doesn't wait, records whether the modem is powered instead"""
+    with open(POWER) as f:
+        record(power=f.read().strip())
+
+
+def gl_modem():
+    record()
+    output(scenario['modem'])
+
+
+def iwinfo():
+    record()
+    output(scenario['scan'].get(args[0], ''))
+
+
+def curl():
+    record()
+    response = scenario['address' if 'reverse' in args[-1] else 'position']
+    if isinstance(response, int):
+        sys.exit(response)
+    output(response)
+
+
+def jsonfilter():
+    """Only supports paths like @.location.lat"""
+    try:
+        value = json.load(sys.stdin)
+        for key in re.fullmatch(r'@\.([\w.]+)', option('-e'))[1].split('.'):
+            value = value[key]
+    except (ValueError, KeyError, TypeError):
+        sys.exit(1)
+    output(f'{value}\n')
+
+
+commands = {f.__name__: f for f in (ping, sleep, gl_modem, iwinfo, curl, jsonfilter)}
+# All others are only recorded: logger, reboot, modem-init
+commands.get(name, record)()

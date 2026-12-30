@@ -14,5 +14,7 @@ The following scripts are available:
 
 * [`geolocate_khr`](https://github.com/microfarad-de/gl-inet/blob/main/geolocate_khr): Prints the current latitude, longitude and accuracy (m), estimated from the modem's serving cell and the visible Wi-Fi access points using the [BeaconDB](https://beacondb.net) geolocation service. With `-a` it also prints the street address (OpenStreetMap Nominatim). With `-o <file>` it also saves the position to a file, where other devices can read it via SSH, e.g. `tuya-daemon` of [nastia-server](https://github.com/microfarad-de/nastia-server/tree/venus-os). Works with the Quectel EP06, which has no GNSS receiver.
 
-* [`system_watchdog_khr`](https://github.com/microfarad-de/gl-inet/blob/main/system_watchdog_khr): Monitors the internet connection by periodically pinging the DNS server. A modem hard reset is performed upon repeated connectivity loss. If the connectivity loss persists following a modem reset, the script reboots the router.
+* [`system_watchdog_khr`](https://github.com/microfarad-de/gl-inet/blob/main/system_watchdog_khr): Monitors the internet connection by periodically pinging the configured DNS servers, which should include a public one. A modem hard reset is performed upon repeated connectivity loss. If the connectivity loss persists following a modem reset, the script reboots the router. With `-n` it only prints what would be done.
+
+Regression tests for `system_watchdog_khr` and `geolocate_khr` are located in [`test`](test/README.md).
 

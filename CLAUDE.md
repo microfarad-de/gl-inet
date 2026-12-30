@@ -17,8 +17,10 @@ deployed and scheduled) are in the `gl-inet` skill; load it for router work.
 
 ## Conventions
 
-- **New script names end in `_khr`**, so they are recognizable as non-stock on the
-  router. `clients`, `speedtest` and `modem_reset` predate the rule; don't rename them.
+- **Names of scripts running in the background (cron) end in `_khr`**, so they are
+  recognizable as non-stock and can't collide with files of the firmware, which e.g.
+  contains its own `/usr/bin/wireguard_watchdog`. Tools which are typed by hand have no
+  suffix: `clients`, `speedtest`, `modem_reset`. Check that a new name isn't taken yet.
 - **Plain BusyBox ash** (`#!/bin/sh`): `local` for function variables, `[ ]` not
   `[[ ]]`, `=` not `==`, `$(...)` not backticks. BusyBox awk has no `IGNORECASE`.
   `wireguard_watchdog_khr` still has bash-isms; fix them when touching it.

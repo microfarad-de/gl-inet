@@ -4,9 +4,22 @@
 # Watchdog script: pings the IP addresses of the configured DNS servers
 # and automatically resets the modem / reboots the device if none is reachable.
 #
+# The DNS servers should include a public one. If the internet connection is
+# routed through a WireGuard tunnel and the tunnel fails, then the firmware
+# (4.x) restarts it, and meanwhile the public server is reached directly via
+# LTE. Hence, a failure of the tunnel doesn't cause a modem reset.
+#
+# If none is reachable, waits for the next check, then resets the modem, then
+# reboots the device. If there hasn't been a connection since the device was
+# started, then the modem is reset without waiting.
+#
 # BusyBox /bin/sh (ash) compatible.
 #
 # This script is located under /usr/bin/system_watchdog_khr
+#
+# Usage: system_watchdog_khr [-n]
+#   -n  dry run: check the connection and print what would be done, without
+#       doing it. The status and the log files are left unchanged.
 #
 # Run this script from cron:
 # echo '5-59/30 * * * * /usr/bin/system_watchdog_khr > /dev/null' >> /etc/crontabs/root
@@ -18,10 +31,23 @@ LOG_MAX=500
 STATUS="/tmp/system_watchdog.status"
 MODEM_INSTALLED=1
 
+# Time in seconds for establishing the connection after starting the device
+STARTUP_TIME=600
+
+DRY_RUN=0
+
+while getopts "n" opt; do
+  case "$opt" in
+    n) DRY_RUN=1 ;;
+    *) echo "Usage: $0 [-n]" >&2; exit 2 ;;
+  esac
+done
+
 info_log() {
   local text=$1
   local stamp=$(date)
   echo "$stamp: $text"
+  [ "$DRY_RUN" -eq 0 ] || return 0
   echo "$stamp: $text" >> "$LOG"
   logger -t "system_watchdog_khr" "$text"
 }
@@ -29,11 +55,18 @@ info_log() {
 error_log() {
   local text=$1
   info_log "[ERROR] $text"
+  [ "$DRY_RUN" -eq 0 ] || return 0
   echo "$(date): [ERROR] $text" >> "$ERR_LOG"
+}
+
+set_status() {
+  [ "$DRY_RUN" -eq 0 ] || return 0
+  echo "$1" > "$STATUS"
 }
 
 modem_reset() {
   error_log "Modem reset"
+  [ "$DRY_RUN" -eq 0 ] || return 0
   #echo "AT+CFUN=1,1" > /dev/ttyUSB3
   #gl_modem AT AT+CFUN=1,1
   echo 0 > /sys/class/gpio/pci_power/value
@@ -45,8 +78,9 @@ modem_reset() {
 }
 
 system_reboot() {
-  : > "$STATUS"
+  set_status ""
   error_log "System reboot"
+  [ "$DRY_RUN" -eq 0 ] || return 0
   reboot
 }
 
@@ -62,13 +96,15 @@ trim_log() {
   fi
 }
 
-# Ensure log files exist
-[ -f "$LOG" ] || { touch "$LOG"; info_log "System startup"; }
-[ -f "$ERR_LOG" ] || touch "$ERR_LOG"
+if [ "$DRY_RUN" -eq 0 ]; then
+  # Ensure log files exist
+  [ -f "$LOG" ] || { touch "$LOG"; info_log "System startup"; }
+  [ -f "$ERR_LOG" ] || touch "$ERR_LOG"
 
-# Limit log sizes
-trim_log "$ERR_LOG"
-trim_log "$LOG"
+  # Limit log sizes
+  trim_log "$ERR_LOG"
+  trim_log "$LOG"
+fi
 
 result=1
 
@@ -85,7 +121,7 @@ for ip in $ip_list; do
 
   if [ "$rv" -eq 0 ]; then
     result=0
-    echo "SUCCESS" > "$STATUS"
+    set_status "SUCCESS"
     info_log "Successfully pinged $ip_clean"
     break
   else
@@ -97,12 +133,16 @@ if [ "$result" -ne 0 ]; then
   status=""
   [ -f "$STATUS" ] && status=$(cat "$STATUS" 2>/dev/null)
 
-  if [ "$status" = "SUCCESS" ]; then
-    echo "FAILURE" > "$STATUS"
+  read -r uptime _ < /proc/uptime
+
+  # Don't reset the modem while the connection is still being established
+  if [ "$status" = "SUCCESS" ] ||
+     { [ -z "$status" ] && [ "${uptime%%.*}" -lt "$STARTUP_TIME" ]; }; then
+    set_status "FAILURE"
 
   elif [ "$status" = "FAILURE" ] || [ -z "$status" ]; then
     if [ "$MODEM_INSTALLED" -eq 1 ]; then
-      echo "RESET" > "$STATUS"
+      set_status "RESET"
       modem_reset
     else
       system_reboot

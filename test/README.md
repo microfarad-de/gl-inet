@@ -3,10 +3,12 @@
 Tests for `system_watchdog_khr` and `geolocate_khr`. They run on a Linux computer, no router is required. Never run them on the router.
 
 ```bash
-python3 -m unittest discover -s test
+test/run                  # All tests
+test/run -v               # Print the name of each test
+test/run -k Geolocate     # Only one script: Geolocate or SystemWatchdog
 ```
 
-This takes about 20 seconds and requires `python3`, `busybox` and `bwrap` (Debian package `bubblewrap`). The tests are skipped if one of the latter two is missing.
+This takes about 10 seconds and requires `python3`, `busybox` and `bwrap` (Debian package `bubblewrap`).
 
 ## How it works
 
@@ -14,6 +16,7 @@ The unmodified scripts are executed by BusyBox `ash`, the same shell as on the r
 
 | **File** | **Purpose** |
 |---|---|
+| `run` | Runs all tests |
 | `test_system_watchdog.py` | Reaction to failures of the internet connection: modem reset, reboot, behavior after starting the router |
 | `test_geolocate.py` | Request sent to the geolocation service, response, output file, address |
 | `router.py` | Simulated router: sandbox, files and the default scenario |
@@ -22,7 +25,7 @@ The unmodified scripts are executed by BusyBox `ash`, the same shell as on the r
 In order to test a different version of the scripts, specify its directory:
 
 ```bash
-SCRIPTS=/path/to/scripts python3 -m unittest discover -s test
+SCRIPTS=/path/to/scripts test/run
 ```
 
 The format of the modem and Wi-Fi data has been taken from the router. All cell IDs, network names, addresses and positions are invented: don't add real ones, as this repository is public.

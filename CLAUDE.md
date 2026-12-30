@@ -8,8 +8,8 @@ deployed and scheduled) are in the `gl-inet` skill; load it for router work.
 ## Layout
 
 - One script per file in the repo root, no extension: `system_watchdog_khr`,
-  `wireguard_watchdog_khr`, `geolocate_khr`, `tuya_location_khr`, `clients`,
-  `speedtest`, `modem_reset`.
+  `wireguard_watchdog_khr`, `geolocate_khr`, `clients`, `speedtest`,
+  `modem_reset`.
 - `README.md`: one bullet per script with a short description and GitHub link.
 - `doc/`: reference material (Quectel EP06 AT command manual).
 
